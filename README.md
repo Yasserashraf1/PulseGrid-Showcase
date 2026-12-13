@@ -6,6 +6,18 @@ PulseGrid is a full-stack project operations platform that brings project pipeli
 
 **[Open the live demo](https://pulsegrid-26f18.web.app)**
 
+### Demo access
+
+Use the demo accounts below to sign in and explore PulseGrid. These credentials are intended for the public demo environment only.
+
+| Role | Email | Password | Access scope |
+| --- | --- | --- | --- |
+| Admin | `yassermohammed3142@gmail.com` | `testadmin12` | Company-wide operational access |
+| Employee | `yasergaber143210@gmail.com` | `test@123` | Employee access, limited by department membership |
+| Employee | `omarahmed3142@gmail.com` | `test@123` | Employee access, limited by department membership |
+
+Demo accounts and data may be reset periodically. Please use these accounts for evaluation only and do not store personal or sensitive information in the demo workspace.
+
 ---
 
 ## At a glance
