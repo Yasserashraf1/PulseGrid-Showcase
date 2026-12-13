@@ -100,6 +100,465 @@ Firebase Hosting serves the configured web build.
 
 Designed and implemented PulseGrid across the client application and its Supabase backend: translating operational workflows into product features, structuring the Flutter app, building the project and workforce modules, and implementing the data model, SQL business rules, access policies, and server-side functions. The work also covers bilingual responsive UI, analytics and exports, notifications and internal messaging, and permission-aware AI workflows.
 
+## System Design
+
+The diagrams below describe PulseGrid's product context, application layers, backend access, data model, authorization, business processing, notifications, deployment shape, and a reference data migration workflow. GitHub renders these Mermaid diagrams directly from the Markdown source.
+
+### 1. System Context
+
+Shows the user roles and client applications around PulseGrid, and how the Flutter client connects to Supabase services and external delivery providers. Native apps are shown as a future client.
+
+```mermaid
+---
+title: "PulseGrid — System Context Diagram"
+---
+flowchart TB
+    SA["Super Admin"]
+    AD["Admin"]
+    EM["Employee"]
+    subgraph CLIENTS["Client Applications"]
+        WEB["Flutter Web Application"]
+        MOBILE["Future Flutter Android / iOS Apps"]
+    end
+    subgraph PLATFORM["PulseGrid Platform"]
+        API["Supabase Backend"]
+        DB[("PostgreSQL Database")]
+        AUTH["Supabase Auth"]
+        REALTIME["Supabase Realtime"]
+        EDGE["Supabase Edge Functions"]
+    end
+    HOST["Firebase Hosting"]
+    FCM["Firebase Cloud Messaging"]
+    EMAIL["Email Delivery Provider"]
+    SA --> WEB
+    AD --> WEB
+    EM --> WEB
+    SA -.-> MOBILE
+    AD -.-> MOBILE
+    EM -.-> MOBILE
+    HOST --> WEB
+    WEB <--> API
+    MOBILE <--> API
+    API --> AUTH
+    API --> DB
+    API --> REALTIME
+    API --> EDGE
+    EDGE --> FCM
+    EDGE --> EMAIL
+    REALTIME -.-> WEB
+    REALTIME -.-> MOBILE
+    FCM -.-> MOBILE
+    FCM -.-> WEB
+```
+
+### 2. Deployment and Infrastructure Architecture
+
+Maps browser clients, Firebase Hosting, Supabase services, PostgreSQL controls, and external integrations. Native apps, FCM, and Storage are included as infrastructure context where configured or planned; the Flutter web client and Supabase database are the primary implemented paths.
+
+```mermaid
+---
+title: "PulseGrid — Deployment and Infrastructure Architecture"
+---
+flowchart TB
+    subgraph USERS["User Devices"]
+        DESKTOP["Desktop Browser"]
+        TABLET["Tablet Browser"]
+        MOBILE_BROWSER["Mobile Browser"]
+        NATIVE["Future Android / iOS App"]
+    end
+    subgraph FIREBASE["Firebase Infrastructure"]
+        HOSTING["Firebase Hosting"]
+        WEB_ASSETS["Flutter Web Build Assets"]
+        FCM["Firebase Cloud Messaging"]
+    end
+    subgraph SUPABASE["Supabase Cloud Project"]
+        GATEWAY["Supabase API Gateway"]
+        subgraph SERVICES["Supabase Services"]
+            AUTH["Supabase Auth"]
+            REST["PostgREST API"]
+            REALTIME["Realtime Service"]
+            FUNCTIONS["Edge Functions"]
+        end
+        subgraph DATABASE["PostgreSQL"]
+            TABLES[("Application Tables")]
+            RLS["Row Level Security"]
+            RPC["Database Functions / RPC"]
+            TRIGGERS["Database Triggers"]
+        end
+        STORAGE["Supabase Storage"]
+    end
+    EMAIL["External Email Provider"]
+    DESKTOP --> HOSTING
+    TABLET --> HOSTING
+    MOBILE_BROWSER --> HOSTING
+    HOSTING --> WEB_ASSETS
+    WEB_ASSETS --> DESKTOP
+    WEB_ASSETS --> TABLET
+    WEB_ASSETS --> MOBILE_BROWSER
+    NATIVE --> GATEWAY
+    DESKTOP <--> GATEWAY
+    TABLET <--> GATEWAY
+    MOBILE_BROWSER <--> GATEWAY
+    GATEWAY --> AUTH
+    GATEWAY --> REST
+    GATEWAY --> REALTIME
+    GATEWAY --> FUNCTIONS
+    REST --> RLS
+    RLS --> TABLES
+    RPC --> TABLES
+    TRIGGERS --> TABLES
+    FUNCTIONS --> RPC
+    FUNCTIONS --> FCM
+    FUNCTIONS --> EMAIL
+    REALTIME -.-> DESKTOP
+    REALTIME -.-> TABLET
+    REALTIME -.-> MOBILE_BROWSER
+    REALTIME -.-> NATIVE
+    FCM -.-> MOBILE_BROWSER
+    FCM -.-> NATIVE
+    GATEWAY <--> STORAGE
+```
+
+### 3. Flutter Application Architecture
+
+Shows the presentation, domain, and data layers, feature modules, state management, and shared concerns used by the Flutter client.
+
+```mermaid
+---
+title: "PulseGrid — Flutter Application Architecture"
+---
+flowchart TB
+    subgraph PRESENTATION["Presentation Layer"]
+        APP["Application Entry Point"]
+        ROUTER["App Router"]
+        SHELL["Responsive Application Shell"]
+        subgraph FEATURES["Feature Modules"]
+            AUTH_UI["Authentication UI"]
+            DASH_UI["Dashboard UI"]
+            PROJECT_UI["Project Management UI"]
+            WORKSTREAM_UI["Workstream Management UI"]
+            ASSIGNMENT_UI["Assignment Management UI"]
+            CALENDAR_UI["Calendar and Timeline UI"]
+            ANALYTICS_UI["Analytics and Reports UI"]
+            ADMIN_UI["Administration UI"]
+            NOTIFICATION_UI["Notifications UI"]
+        end
+        STATE["BLoC / Cubit State Management"]
+        WIDGETS["Shared Widgets and Design System"]
+    end
+    subgraph DOMAIN["Domain Layer"]
+        ENTITIES["Business Entities"]
+        USECASES["Use Cases"]
+        REPOSITORIES["Repository Contracts"]
+        SERVICES["Domain Services"]
+    end
+    subgraph DATA["Data Layer"]
+        REPO_IMPL["Repository Implementations"]
+        SUPABASE_DS["Supabase Data Sources"]
+        AUTH_DS["Authentication Data Source"]
+        REALTIME_DS["Realtime Data Source"]
+        FCM_DS["Firebase Messaging Data Source"]
+    end
+    subgraph CROSSCUTTING["Cross-Cutting Concerns"]
+        RESPONSIVE["Responsive and Adaptive Layout"]
+        LOCALIZATION["Arabic / English Localization"]
+        RTL["RTL / LTR Support"]
+        ERROR["Error Handling"]
+        SESSION["Session Management"]
+    end
+    APP --> ROUTER --> SHELL --> FEATURES
+    FEATURES --> STATE
+    FEATURES --> WIDGETS
+    STATE --> USECASES
+    USECASES --> ENTITIES
+    USECASES --> REPOSITORIES
+    USECASES --> SERVICES
+    REPOSITORIES --> REPO_IMPL
+    REPO_IMPL --> SUPABASE_DS
+    REPO_IMPL --> AUTH_DS
+    REPO_IMPL --> REALTIME_DS
+    REPO_IMPL --> FCM_DS
+    RESPONSIVE --> SHELL
+    LOCALIZATION --> SHELL
+    RTL --> SHELL
+    ERROR --> STATE
+    SESSION --> AUTH_DS
+```
+
+### 4. Backend and Data Access Architecture
+
+Follows a user action from the Flutter UI through state and repository layers into Supabase, where database policies, operations, RPC functions, and audit records govern data changes.
+
+```mermaid
+---
+title: "PulseGrid — Backend and Data Access Architecture"
+---
+flowchart TB
+    USER["User Action"] --> UI["Flutter UI"] --> BLOC["BLoC / Cubit"] --> USECASE["Application Use Case"] --> REPO["Repository"]
+    subgraph SUPABASE["Supabase Backend"]
+        AUTH["Supabase Auth"]
+        API["Supabase API"]
+        subgraph ACCESS["Data Access Layer"]
+            RLS["PostgreSQL RLS Policies"]
+            CRUD["Authorized CRUD Operations"]
+            RPC["Database RPC Functions"]
+        end
+        subgraph DB["PostgreSQL Database"]
+            TABLES[("Business Tables")]
+            AUDIT[("Audit Logs")]
+            AGGREGATES["Progress and Status Calculations"]
+        end
+        EDGE["Supabase Edge Functions"]
+    end
+    FCM["Firebase Cloud Messaging"]
+    EMAIL["Email Provider"]
+    REPO --> AUTH
+    REPO --> API
+    API --> RLS
+    RLS --> CRUD
+    RLS --> RPC
+    CRUD --> TABLES
+    RPC --> TABLES
+    RPC --> AGGREGATES
+    TABLES --> AUDIT
+    RPC --> AUDIT
+    TABLES --> EDGE
+    EDGE --> FCM
+    EDGE --> EMAIL
+```
+
+### 5. Logical Database Architecture
+
+Summarizes the main relational entities and relationships behind organization, projects, assignments, audit history, and notifications. It is a logical overview; the SQL migrations remain the source of truth for the deployed schema.
+
+```mermaid
+erDiagram
+    DEPARTMENT_GROUPS ||--o{ DEPARTMENTS : contains
+    ROLES ||--o{ USERS : assigned_to
+    ROLES ||--o{ ROLE_PERMISSIONS : grants
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : included_in
+    USERS ||--o{ USER_DEPARTMENT_MEMBERSHIPS : has
+    DEPARTMENTS ||--o{ USER_DEPARTMENT_MEMBERSHIPS : includes
+    CLIENTS ||--o{ PROJECTS : owns
+    USERS ||--o{ PROJECTS : responsible_for
+    PROJECT_STATUSES ||--o{ PROJECTS : derived_status
+    PROJECT_STATUSES ||--o{ PROJECTS : override_status
+    PROJECTS ||--o{ PROJECT_WORKSTREAMS : contains
+    DEPARTMENTS ||--o{ PROJECT_WORKSTREAMS : assigned_to
+    PROJECT_WORKSTREAMS ||--o{ EMPLOYEE_ASSIGNMENTS : contains
+    USER_DEPARTMENT_MEMBERSHIPS ||--o{ EMPLOYEE_ASSIGNMENTS : assigned_through
+    ASSIGNMENT_STATUSES ||--o{ EMPLOYEE_ASSIGNMENTS : defines_status
+    EMPLOYEE_ASSIGNMENTS ||--o{ ASSIGNMENT_PAUSE_INTERVALS : has
+    USERS ||--o{ AUDIT_LOGS : performs
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ NOTIFICATIONS : triggers
+    NOTIFICATIONS ||--o{ NOTIFICATION_DELIVERIES : delivered_through
+    USERS ||--o{ NOTIFICATION_PREFERENCES : configures
+    WORKING_CALENDAR_SETTINGS ||--o{ HOLIDAYS : contains
+    PROJECT_NUMBER_SEQUENCES {
+        uuid id PK
+        int sequence_year UK
+        varchar prefix
+        bigint current_value
+    }
+    USERS {
+        uuid id PK
+        uuid role_id FK
+        varchar display_name
+        varchar account_status
+    }
+    ROLES {
+        uuid id PK
+        varchar code UK
+    }
+    PERMISSIONS {
+        uuid id PK
+        varchar code UK
+    }
+    DEPARTMENTS {
+        uuid id PK
+        uuid group_id FK
+        varchar code UK
+    }
+    USER_DEPARTMENT_MEMBERSHIPS {
+        uuid id PK
+        uuid user_id FK
+        uuid department_id FK
+    }
+    CLIENTS {
+        uuid id PK
+        varchar normalized_name UK
+    }
+    PROJECTS {
+        uuid id PK
+        uuid client_id FK
+        uuid responsible_admin_user_id FK
+        varchar project_number UK
+        uuid derived_status_id FK
+        uuid manual_status_override_id FK
+    }
+    PROJECT_WORKSTREAMS {
+        uuid id PK
+        uuid project_id FK
+        uuid department_id FK
+    }
+    EMPLOYEE_ASSIGNMENTS {
+        uuid id PK
+        uuid workstream_id FK
+        uuid membership_id FK
+        uuid status_id FK
+        numeric workload_points
+        numeric progress_percent
+    }
+    ASSIGNMENT_PAUSE_INTERVALS {
+        uuid id PK
+        uuid assignment_id FK
+        timestamptz paused_at
+        timestamptz resumed_at
+    }
+    AUDIT_LOGS {
+        uuid id PK
+        uuid actor_user_id FK
+        varchar entity_type
+        uuid entity_id
+        jsonb old_value
+        jsonb new_value
+    }
+    NOTIFICATIONS {
+        uuid id PK
+        uuid recipient_user_id FK
+        varchar event_code
+        timestamptz read_at
+    }
+```
+
+### 6. Authentication and Authorization
+
+Illustrates how authenticated identity, role, department membership, configured permissions, and server-side business rules determine whether a request is allowed and audited.
+
+```mermaid
+flowchart TB
+    START(["User Opens Application"]) --> LOGIN["Login Form"] --> AUTH["Supabase Auth"] --> JWT["Authenticated JWT"] --> PROFILE["Load User Profile and Role"] --> MEMBERSHIP["Load Department Memberships"] --> REQUEST["User Requests Resource"] --> CHECK["PostgreSQL RLS Evaluation"]
+    subgraph ROLES["Authorization Rules"]
+        SA["Super Admin: Organization-wide Access"]
+        ADMIN["Admin: Company-wide Operational Access"]
+        EMP["Employee: Department-based Access"]
+    end
+    CHECK --> SA
+    CHECK --> ADMIN
+    CHECK --> EMP
+    SA --> PERMISSION["Check Configured Permission"]
+    ADMIN --> PERMISSION
+    EMP --> PERMISSION
+    PERMISSION --> VALIDATE["Validate Business Rules Server-side"]
+    VALIDATE --> ALLOW["Allow Operation"]
+    VALIDATE --> DENY["Reject Unauthorized Operation"]
+    ALLOW --> AUDIT["Write Audit Record for Sensitive Changes"]
+    ALLOW --> RESPONSE["Return Authorized Data"]
+    DENY --> RESPONSE
+```
+
+### 7. Core Business Processing Flow
+
+Shows the transaction-oriented assignment update path, including authorization, validation, audit logging, weighted progress recalculation, and derived project status.
+
+```mermaid
+flowchart TB
+    START(["Assignment Change Requested"]) --> REQUEST["Receive Update Request"] --> AUTH["Validate User Identity and Role"] --> SCOPE["Check Department and Resource Access"] --> VALIDATE["Validate Business Rules"] --> INVALID{"Request Valid?"}
+    INVALID -->|No| REJECT["Reject Request"]
+    INVALID -->|Yes| TX["Begin Database Transaction"]
+    TX --> UPDATE["Update Assignment Data"] --> AUDIT["Insert Audit Log"] --> EFFECTIVE["Calculate Effective Progress"] --> DEPARTMENT["Recalculate Department Progress"] --> PROJECT["Recalculate Project Progress"] --> STATUS["Derive Project Status"] --> COMPLETE{"All Non-deleted Assignments Completed?"}
+    COMPLETE -->|Yes| COMPLETED["Project Status: Completed"]
+    COMPLETE -->|No| ACTIVE{"Any Qualifying Work Started?"}
+    ACTIVE -->|Yes| IN_PROGRESS["Project Status: In Progress"]
+    ACTIVE -->|No| NOT_STARTED["Project Status: Not Started"]
+    COMPLETED --> OVERRIDE{"Manual Override Exists?"}
+    IN_PROGRESS --> OVERRIDE
+    NOT_STARTED --> OVERRIDE
+    OVERRIDE -->|Yes| EFFECTIVE_STATUS["Apply Manual Override"] --> COMMIT["Commit Transaction"]
+    OVERRIDE -->|No| DERIVED_STATUS["Apply Derived Status"] --> COMMIT
+    COMMIT --> RESULT["Return Updated Result"]
+    TX -.-> ROLLBACK["Rollback Transaction"]
+    ROLLBACK --> REJECT
+```
+
+### 8. Notification Architecture and Flow
+
+Describes event-driven in-app notifications and email delivery, recipient resolution, preference checks, delivery tracking, and scheduled deadline reminders. Push delivery is shown as an integration point.
+
+```mermaid
+flowchart TB
+    EVENT["Business Event"]
+    subgraph EVENTS["Supported Business Events"]
+        ASSIGN["Assignment Created or Assigned"]
+        STATUS["Assignment Status Changed"]
+        DATE["Assignment Delivery Date Changed"]
+        PROJECT_DATE["Project Planned Dates Changed"]
+        PROJECT_STATUS["Project Status Changed"]
+        REMINDER["Deadline Reminder or Overdue"]
+    end
+    EVENT --> ASSIGN
+    EVENT --> STATUS
+    EVENT --> DATE
+    EVENT --> PROJECT_DATE
+    EVENT --> PROJECT_STATUS
+    EVENT --> REMINDER
+    PROCESS["Notification Processing"]
+    ASSIGN --> PROCESS
+    STATUS --> PROCESS
+    DATE --> PROCESS
+    PROJECT_DATE --> PROCESS
+    PROJECT_STATUS --> PROCESS
+    REMINDER --> PROCESS
+    PROCESS --> RECIPIENTS["Resolve Recipients"]
+    RECIPIENTS --> EMPLOYEE["Assigned Employee"]
+    RECIPIENTS --> RESPONSIBLE["Project Responsible Admin"]
+    EMPLOYEE --> DEDUPE["Deduplicate Recipients"]
+    RESPONSIBLE --> DEDUPE
+    DEDUPE --> PREFS["Check Notification Preferences"]
+    PREFS --> CREATE["Create In-app Notification"]
+    PREFS --> DELIVERY["Create Delivery Record"]
+    CREATE --> INAPP["In-app Notification Center"]
+    DELIVERY --> EMAIL["Email Provider"]
+    DELIVERY -.-> FCM["Firebase Cloud Messaging"]
+    EMAIL --> TRACK["Track Delivery Status and Errors"]
+    FCM -.-> TRACK
+    SCHEDULE["Scheduled Reminder Processing"] --> THREE["3 Days Before Deadline"]
+    SCHEDULE --> ONE["1 Day Before Deadline"]
+    SCHEDULE --> OVERDUE["After Deadline if Incomplete"]
+    THREE --> PROCESS
+    ONE --> PROCESS
+    OVERDUE --> PROCESS
+```
+
+### 9. Data Migration Reference Flow
+
+Reference workflow for bringing spreadsheet data into PulseGrid while preserving source values, validating relationships, reconciling exceptions, and checking results before cutover. This is a design reference, not a claim that a production migration has been executed.
+
+```mermaid
+flowchart TB
+    SOURCE["Original Excel Workbook"] --> EXTRACT["Extract Source Sheets and Rows"] --> STAGING[("Migration Staging Tables")]
+    STAGING --> PRESERVE["Preserve Original Values and Arabic Notes"] --> NORMALIZE["Normalize Projects, Clients and Departments"]
+    NORMALIZE --> PROJECTS["Project Mapping"]
+    NORMALIZE --> WORKSTREAMS["Workstream Mapping"]
+    NORMALIZE --> EMPLOYEES["Employee Identity and Membership Mapping"]
+    NORMALIZE --> ASSIGNMENTS["Assignment Mapping"]
+    PROJECTS --> VALIDATE["Data Validation"]
+    WORKSTREAMS --> VALIDATE
+    EMPLOYEES --> VALIDATE
+    ASSIGNMENTS --> VALIDATE
+    VALIDATE --> CHECK{"Validation Passed?"}
+    CHECK -->|No| EXCEPTIONS[("Migration Exception Queue")] --> REVIEW["Business Owner Review and Reconciliation"] --> STAGING
+    CHECK -->|Yes| TRANSFORM["Transform and Prepare Production Records"] --> SEED["Seed Departments, Roles, Statuses and Calendar"] --> IMPORT["Import Validated Business Records"]
+    IMPORT --> CROSSWALK[("Migration Crosswalk Records")]
+    IMPORT --> VERIFY["Verify Counts, Relationships and Calculations"]
+    CROSSWALK --> VERIFY
+    VERIFY --> APPROVAL{"Business Owner Sign-off?"}
+    APPROVAL -->|No| EXCEPTIONS
+    APPROVAL -->|Yes| CUTOVER["Production Cutover"]
+    SOURCE --> ARCHIVE["Retain Original Workbook as Read-only Archive"]
+```
+
 ## Run locally
 
 ### Requirements
